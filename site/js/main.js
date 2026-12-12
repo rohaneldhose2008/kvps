@@ -6,6 +6,8 @@
   const $ = (s, c = document) => c.querySelector(s);
   const $$ = (s, c = document) => [...c.querySelectorAll(s)];
   const hasGSAP = !!(window.gsap && window.ScrollTrigger);
+  // build mode (?build=1): the launch page's time-lapse reveals everything itself, so no entrance or scroll animations here
+  const BUILD = /[?&]build\b/.test(location.search);
 
   $("#year").textContent = new Date().getFullYear();
 
@@ -37,7 +39,7 @@
         width: w, height: h, alt: "K V Paulose and Sons project photo"
       })),
       columnWidth: 240, gap: 12, radius: 12,
-      animateFrom: "bottom", hoverEffect: "zoom", lightbox: true, draggable: true,
+      animateFrom: BUILD ? "none" : "bottom", hoverEffect: "zoom", lightbox: true, draggable: true,
       pageSize: 30                      // photos per "Show more"
     });
   }
@@ -173,14 +175,14 @@
   function runCounters() {
     $$("[data-count]").forEach(el => {
       const n = +el.dataset.count;
-      if (!hasGSAP) { el.textContent = n; return; }
+      if (!hasGSAP || BUILD) { el.textContent = n; return; }
       const o = { v: n > 1000 ? new Date().getFullYear() : 0 }; // years count back from this year; other numbers count up from 0
       gsap.to(o, { v: n, duration: 2.2, ease: "power3.out", delay: .6, onUpdate: () => (el.textContent = Math.round(o.v)) });
     });
   }
 
   /* ---------- animations ---------- */
-  if (!hasGSAP) { runCounters(); return; }
+  if (!hasGSAP || BUILD) { runCounters(); return; }
   gsap.registerPlugin(ScrollTrigger);
 
   // hero entrance — waits for the opening loader to slide away

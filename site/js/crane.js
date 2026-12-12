@@ -23,6 +23,15 @@
   logo.src = "images/logo.png";
 
   let W = 0, H = 0, dpr = 1, S = {};
+
+  /* ---------- build mode (used by the launch page's time-lapse, ?build=1) ----------
+     The launch page sets each stage from 0 to 1 and the scene draws only that much:
+     sky → skyline (building by building, window by window) → site → crane → road.
+     B.tip reports where the drawing is happening, so a cursor can follow it. */
+  const BUILD = /[?&]build\b/.test(location.search);
+  const B = BUILD ? (window.kvpBuild = { sky: 0, skyline: 0, building: 0, crane: 0, ground: 0, tip: null }) : null;
+  const clamp01 = v => Math.max(0, Math.min(1, v));
+  window.kvpCanvas = cvs;
   const rand = seed => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 
   /* ---------- day / night ----------
@@ -273,6 +282,8 @@
     img.width = Math.max(1, Math.round(W * dpr)); img.height = Math.max(1, Math.round(groundY * dpr));
     const g = img.getContext("2d");
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const ops = BUILD ? [] : null;
+    if (ops) { const fr = g.fillRect.bind(g); g.fillRect = (x, y, w, h) => { ops.push([g.fillStyle, x, y, w, h]); fr(x, y, w, h); }; }
     const beacons = [], twinkles = [];
     const sunX = W * (mobile ? 0.82 : 0.86);
 
@@ -371,10 +382,24 @@
     const gh = g.createLinearGradient(0, groundY - 60, 0, groundY);
     gh.addColorStop(0, K.groundHaze + "0)"); gh.addColorStop(1, K.groundHaze + ".55)");
     g.fillStyle = gh; g.fillRect(0, groundY - 60, W, 60);
-    return { img, beacons, twinkles };
+    return { img, beacons, twinkles, ops };
   }
 
   function skyline(t) {
+    if (B && B.skyline < 1) {
+      const ops = S.skyline.ops, n = Math.floor(ops.length * B.skyline);
+      if (!S.bimg || S.bimg.width !== S.skyline.img.width) {
+        S.bimg = document.createElement("canvas"); S.bimg.width = S.skyline.img.width; S.bimg.height = S.skyline.img.height;
+        S.bctx = S.bimg.getContext("2d"); S.bctx.setTransform(dpr, 0, 0, dpr, 0, 0); S.bdone = 0;
+      }
+      if (n < S.bdone) { S.bctx.clearRect(0, 0, W, S.groundY); S.bdone = 0; }
+      for (let i = S.bdone; i < n; i++) { const o = ops[i]; S.bctx.fillStyle = o[0]; S.bctx.fillRect(o[1], o[2], o[3], o[4]); }
+      S.bdone = n;
+      ctx.drawImage(S.bimg, 0, 0, W, S.groundY);
+      const o = ops[Math.max(0, n - 1)];
+      if (n > 0 && o) B.tip = { x: o[1] + o[3], y: o[2] + o[4] };
+      return;
+    }
     ctx.drawImage(S.skyline.img, 0, 0, W, S.groundY);
     // a few windows switching on and off
     S.skyline.twinkles.forEach(([x, y, w, h, p]) => {
@@ -404,8 +429,18 @@
     const { bx, bw, bh, floors, cols, groundY } = S;
     const fh = bh / floors, top = groundY - bh, cw = bw / cols;
     const done = 7; // floors with glazing
+    const shown = B ? B.building * floors : floors;
     for (let f = 0; f < floors; f++) {
+      if (f >= shown) break;
       const y = groundY - (f + 1) * fh;
+      const part = f + 1 <= shown ? 1 : shown - f;
+      if (part < 1) {   // this floor is being built: columns appear left to right
+        const n = Math.max(1, Math.ceil(part * cols));
+        ctx.fillStyle = C.concrete; ctx.fillRect(bx - 3, y + fh - 3, (bw + 6) * part, 3);
+        for (let c = 0; c < n; c++) { ctx.fillStyle = f < done ? C.glass : C.concrete; ctx.fillRect(bx + c * cw + 3, y + 4, cw - 6, fh - 7); }
+        B.tip = { x: bx + n * cw, y };
+        continue;
+      }
       if (f < done) {
         ctx.fillStyle = C.concreteDark; ctx.fillRect(bx, y, bw, fh);
         for (let c = 0; c < cols; c++) {
@@ -427,6 +462,7 @@
       // slab
       ctx.fillStyle = C.concrete; ctx.fillRect(bx - 3, y + fh - 3, bw + 6, 3);
     }
+    if (B && B.building < 1) return;
     // scaffolding + green safety net on the left face
     ctx.fillStyle = C.net; ctx.fillRect(bx - 10, top + fh * 2, 10, bh - fh * 2);
     ctx.strokeStyle = "rgba(200,200,200,.35)"; ctx.lineWidth = 1;
@@ -463,8 +499,12 @@
   }
 
   function crane(t) {
-    const { craneX: cx, topY, mw, groundY, jibL, cjL, mastH } = S;
+    const { craneX: cx, topY: realTop, mw, groundY, jibL, cjL, mastH } = S;
     const half = mw / 2;
+    const p = B ? B.crane : 1;
+    if (p <= 0) return;
+    const mastK = clamp01(p / 0.45), jibK = clamp01((p - 0.45) / 0.35), boardA = clamp01((p - 0.8) / 0.2);
+    const topY = lerp(groundY, realTop, mastK);
 
     // --- mast ---
     const mg = ctx.createLinearGradient(cx - half, 0, cx + half, 0);
@@ -476,13 +516,14 @@
       line(cx - half, y, cx + half, y);
       i % 2 ? line(cx - half, y, cx + half, y - mw) : line(cx + half, y, cx - half, y - mw);
     }
+    if (mastK < 1) { B.tip = { x: cx, y: topY }; return; }
 
     // --- slewing: jib rotates around the mast (projected) ---
     const th = 1.35 * Math.sin((t * 2 * Math.PI) / 26) + 0.15 * Math.sin(t * 0.37);
     const cos = Math.cos(th), sin = Math.sin(th);
     const jy = topY - mw * 0.7;
-    const jx2 = cx + jibL * cos, jy2 = jy + jibL * sin * 0.09;
-    const cx2 = cx - cjL * cos, cy2 = jy - cjL * sin * 0.09;
+    const jx2 = cx + jibL * cos * jibK, jy2 = jy + jibL * sin * 0.09 * jibK;
+    const cx2 = cx - cjL * cos * jibK, cy2 = jy - cjL * sin * 0.09 * jibK;
     const apexY = jy - mw * 3.4;
 
     // slewing unit + cab
@@ -512,18 +553,20 @@
     ctx.strokeStyle = C.yellow; ctx.lineWidth = Math.max(1, mw * 0.08);
     truss(cx, jy, jx2, jy2, mw * 0.9, mw * 0.35, Math.max(4, Math.round(Math.abs(cos) * 16)));
 
+    if (jibK < 1) { B.tip = { x: jx2, y: jy2 - mw }; return; }
     // trolley + hoist
-    const B = S.board;
+    ctx.save(); ctx.globalAlpha = boardA;
+    const BD = S.board;
     let f = 0.32 + 0.5 * (0.5 + 0.5 * Math.sin((t * 2 * Math.PI) / 17));
     let trX = lerp(cx, jx2, f);
     // keep the hanging board fully on screen
-    const maxX = W - B.w / 2 - 12;
+    const maxX = W - BD.w / 2 - 12;
     if (trX > maxX && jx2 !== cx) { trX = maxX; f = (trX - cx) / (jx2 - cx); }
     const trY = lerp(jy, jy2, f);
     ctx.fillStyle = "#222"; ctx.fillRect(trX - mw * 0.45, trY, mw * 0.9, mw * 0.35);
     // hoist rope length: raises and lowers the board, never into the site fence
     const sling = mw * 1.6;
-    const lenMax = Math.max(30, S.groundY - mw * 2.6 - trY - mw * 0.9 - sling - B.h);
+    const lenMax = Math.max(30, S.groundY - mw * 2.6 - trY - mw * 0.9 - sling - BD.h);
     const len = lenMax * (0.35 + 0.65 * (0.5 + 0.5 * Math.sin((t * 2 * Math.PI) / 13 + 1)));
     // pendulum swing, livelier while the crane is slewing
     const slew = Math.cos((t * 2 * Math.PI) / 26);
@@ -539,7 +582,7 @@
     ctx.save();
     ctx.translate(hx, hy + mw * 0.55);
     ctx.rotate(phi * 0.9);
-    const bw = B.w, bh = B.h, turn = 0.9 + 0.1 * Math.abs(cos);   // slight turn as the crane slews
+    const bw = BD.w, bh = BD.h, turn = 0.9 + 0.1 * Math.abs(cos);   // slight turn as the crane slews
     ctx.strokeStyle = "rgba(30,30,30,.95)"; ctx.lineWidth = 1.3;
     line(0, 0, -bw * 0.4 * turn, sling); line(0, 0, bw * 0.4 * turn, sling);
     ctx.scale(turn, 1);
@@ -562,6 +605,8 @@
     ctx.fillStyle = C.yellow; ctx.font = `600 ${bh * 0.12}px "Barlow", sans-serif`;
     ctx.fillText(TAGLINE, tx, sling + bh * 0.84, tw);
     ctx.restore();
+    ctx.restore();   // board fade (build mode)
+    if (B && boardA < 1) B.tip = { x: hx, y: hy + mw * 0.55 + BD.h * 0.5 };
 
     // aviation warning lights
     const blink = Math.sin(t * 4) > 0.3;
@@ -721,6 +766,15 @@
   }
   function draw(t, dt) {
     ctx.clearRect(0, 0, W, H);
+    if (B) {
+      if (B.sky > 0) { ctx.globalAlpha = B.sky; sky(t); ctx.globalAlpha = 1; }
+      if (B.skyline > 0) skyline(t);
+      if (B.building > 0) { building(t); if (B.building >= 1) sparks(dt); }
+      crane(t);
+      if (B.ground > 0) { ctx.globalAlpha = B.ground; ground(t); ctx.globalAlpha = 1; }
+      if (B.ground >= 1) { rain(t, dt); dust(t); }
+      return;
+    }
     sky(t); skyline(t); building(t); sparks(dt); crane(t); ground(t); rain(t, dt); dust(t);
   }
 

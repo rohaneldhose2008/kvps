@@ -36,8 +36,8 @@
   const fill = document.getElementById("loaderFill");
   const num = document.getElementById("loaderNum");
 
-  // Reduced motion: skip straight to the site
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  // Reduced motion, or the launch page's time-lapse (?build=1): skip straight to the site
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || /[?&]build\b/.test(location.search)) {
     loader.remove(); finishPage(); window.kvpLoader = Promise.resolve(); return;
   }
 
