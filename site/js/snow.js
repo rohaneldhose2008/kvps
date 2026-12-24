@@ -1,12 +1,10 @@
 /* =========================================================
    Falling snow — a light, decorative overlay.
    One fixed canvas that never takes clicks (pointer-events: none).
-   Off for visitors who ask for reduced motion.
+   Shows on every device, phones included.
    To remove: delete this file and its <script> tag in each page.
    ========================================================= */
 (function () {
-  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
   var canvas = document.createElement("canvas");
   canvas.className = "snow";
   canvas.setAttribute("aria-hidden", "true");
@@ -22,11 +20,11 @@
 
   function count() {
     // fewer flakes on small screens so phones stay smooth
-    return Math.round(Math.min(110, Math.max(35, (w * h) / 16000)));
+    return Math.round(Math.min(120, Math.max(55, (w * h) / 13000)));
   }
 
   function makeFlake(startAnywhere) {
-    var r = 1 + Math.random() * 2.6;               // radius in CSS px
+    var r = 1.6 + Math.random() * 3;               // radius in CSS px
     return {
       x: Math.random() * w,
       y: startAnywhere ? Math.random() * h : -10 - Math.random() * h * 0.3,
@@ -35,7 +33,7 @@
       sway: 10 + Math.random() * 22,               // sideways drift amplitude
       swaySpeed: 0.4 + Math.random() * 0.8,
       phase: Math.random() * Math.PI * 2,
-      alpha: 0.55 + Math.random() * 0.4
+      alpha: 0.75 + Math.random() * 0.25
     };
   }
 
@@ -65,8 +63,8 @@
       ctx.beginPath();
       ctx.arc(x, f.y, f.r, 0, Math.PI * 2);
       // a soft grey edge keeps white flakes visible on the light sections too
-      ctx.shadowColor = "rgba(40,45,55,0.35)";
-      ctx.shadowBlur = 3;
+      ctx.shadowColor = "rgba(30,35,45,0.45)";
+      ctx.shadowBlur = 4;
       ctx.fillStyle = "rgba(255,255,255," + f.alpha + ")";
       ctx.fill();
     }
