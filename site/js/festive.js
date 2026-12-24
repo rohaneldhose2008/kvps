@@ -19,6 +19,14 @@
   var toYear = now.getMonth() === 11 ? now.getFullYear() + 1 : now.getFullYear();
   var fromYear = toYear - 1;
 
+  // the greeting uses the site's handwriting font; load it on pages that don't already
+  if (!document.querySelector('link[href*="Dancing+Script"]')) {
+    var fl = document.createElement("link");
+    fl.rel = "stylesheet";
+    fl.href = "https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600&display=swap";
+    document.head.appendChild(fl);
+  }
+
   var canvas = document.createElement("canvas");
   canvas.className = "festive";
   canvas.setAttribute("aria-hidden", "true");
@@ -51,11 +59,11 @@
     var twin = Math.random() < 0.35 ? pick(COLORS) : null;
     for (var i = 0; i < n; i++) {
       var a = Math.random() * Math.PI * 2;
-      var sp = rnd(70, 230) * power;
+      var sp = rnd(90, 300) * power;
       parts.push({
         kind: "spark", x: x, y: y, px: x, py: y,
         vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
-        life: 0, max: rnd(1.1, 1.9), size: rnd(1.4, 2.4) * Math.max(unit, 0.8),
+        life: 0, max: rnd(1.3, 2.1), size: rnd(1.8, 2.8) * Math.max(unit, 0.85),
         color: twin && i % 2 ? twin : color
       });
     }
@@ -309,7 +317,9 @@
 
   // start after the opening "Hello" screen on the home page, or straight away elsewhere
   function go() {
-    var fontsReady = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+    var fontsReady = document.fonts && document.fonts.load
+      ? document.fonts.load('600 40px "Dancing Script"').catch(function () {})
+      : Promise.resolve();
     Promise.race([fontsReady, new Promise(function (r) { setTimeout(r, 1500); })]).then(function () {
       resize();
       startShow();
